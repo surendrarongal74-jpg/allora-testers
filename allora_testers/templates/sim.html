@@ -1,0 +1,82 @@
+{% extends "base.html" %}{% block title %}ALLORA Predict{% endblock %}{% block head %}<style>
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}.steps span{font-size:12px;font-weight:750;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--muted)}
+.steps span.on{background:var(--orange);border-color:var(--orange);color:#fff}.steps span.ok{background:var(--ink);color:#fff;border-color:var(--ink)}
+#graph{width:100%;height:340px;background:var(--paper);border:1px solid var(--line);border-radius:18px}
+.bar{height:14px;border-radius:999px;background:#eee8e1;overflow:hidden;display:flex}.bar i{display:block;height:100%}
+.post{border-top:1px solid var(--line);padding:12px 0}.post .meta{font-size:12px;color:var(--muted)}
+.post.reply{margin-left:22px;border-left:3px solid #f4773533;padding-left:12px}
+.feed{max-height:520px;overflow:auto}
+.chatlog{max-height:300px;overflow:auto;margin:10px 0}.msg{padding:10px 14px;border-radius:16px;margin:6px 0;max-width:85%;line-height:1.5;font-size:14px}
+.msg.me{background:var(--ink);color:#fff;margin-left:auto}.msg.bot{background:var(--paper);border:1px solid var(--line)}
+.chatrow{display:flex;gap:8px}.chatrow select{max-width:200px}.chatrow button{margin:0;padding:12px 18px}
+.big{font-size:clamp(44px,8vw,80px);font-weight:850;letter-spacing:-.06em;line-height:1;color:var(--orange)}
+ul.clean{padding-left:18px;line-height:1.7}
+</style>{% endblock %}{% block body %}
+{% if not job %}<p class="err">Simulation not found. Results are kept only until the server restarts.</p>{% else %}
+<span class="eyebrow"><i></i> ALLORA PREDICT · SIMULATION</span>
+<h1 style="font-size:clamp(32px,5vw,56px)">{{ job.question }}</h1>
+<div class="steps" id="steps"><span data-s="graph">01 Graph</span><span data-s="agents">02 Agents</span><span data-s="simulation">03 Simulation</span><span data-s="report">04 Report</span><span data-s="done">05 Interact</span></div>
+<p class="sub" id="status">Starting…</p>
+
+<div class="card" id="reportCard" hidden>
+ <span class="eyebrow"><i></i> PREDICTION</span>
+ <div class="row" style="align-items:center;margin-top:14px"><div><div class="big" id="prob">–</div><small class="muted">probability · <span id="conf"></span> confidence</small></div>
+ <div><h2 id="pred" style="font-size:22px"></h2></div></div>
+ <p id="summary" class="sub"></p>
+ <div class="row"><div><h3>Key drivers</h3><ul class="clean" id="drivers"></ul></div><div><h3>What could flip it</h3><ul class="clean" id="risks"></ul></div></div>
+ <div id="scen"></div>
+ <div class="row"><div><h3>How groups reacted</h3><ul class="clean" id="segs"></ul></div><div><h3>Recommendations</h3><ul class="clean" id="recs"></ul></div></div>
+ <button type="button" onclick="dl()">Download full simulation (JSON)</button>
+</div>
+
+<div class="card" id="chatCard" hidden>
+ <span class="eyebrow"><i></i> INTERACT</span><h2 style="margin-top:12px">Ask the world <em>anything.</em></h2>
+ <p class="muted">Question the report agent, or talk to any agent in the simulation.</p>
+ <div class="chatlog" id="chatlog"></div>
+ <div class="chatrow"><select id="target"><option value="report">Report agent</option></select><input id="ask" placeholder="Why did opinion shift in round 3?" onkeydown="if(event.key==='Enter')send()"><button type="button" onclick="send()">Send</button></div>
+</div>
+
+<div class="card"><div class="grid">
+ <div class="stat"><small>Round</small><b id="rnd">0</b></div>
+ <div class="stat"><small>Agents</small><b id="na">0</b></div>
+ <div class="stat"><small>Posts</small><b id="np">0</b></div>
+ <div class="stat"><small>Leaning yes / no</small><b id="yn">–</b></div></div>
+ <h3>Opinion by round</h3><div id="tl" class="muted">Waiting for the first round…</div>
+</div>
+
+<div class="card"><span class="eyebrow"><i></i> KNOWLEDGE GRAPH</span><p class="muted" id="topic"></p><svg id="graph"></svg></div>
+<div class="card"><span class="eyebrow"><i></i> LIVE FEED</span><div class="feed" id="feed"></div></div>
+
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const order=['graph','agents','simulation','report','done'];let last=null,drawn=false,agentsLoaded=false;
+function dl(){const b=new Blob([JSON.stringify(last,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='allora-predict-{{ sid }}.json';a.click();}
+function steps(st){const i=order.indexOf(st);document.querySelectorAll('#steps span').forEach((e,k)=>{e.className=k<i?'ok':k===i?(st==='done'?'ok':'on'):''});}
+function drawGraph(g){const svg=document.getElementById('graph');const W=svg.clientWidth||800,H=340;const E=g.entities||[];const n=E.length||1;
+ const pos={};E.forEach((e,i)=>{const a=2*Math.PI*i/n;pos[e.name]=[W/2+Math.cos(a)*(W/2-90),H/2+Math.sin(a)*(H/2-50)];});
+ let h='';(g.relations||[]).forEach(r=>{const a=pos[r.source],b=pos[r.target];if(!a||!b)return;h+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#221b1533"/><text x="${(a[0]+b[0])/2}" y="${(a[1]+b[1])/2}" font-size="10" fill="#716b65" text-anchor="middle">${esc(r.label)}</text>`;});
+ E.forEach(e=>{const[x,y]=pos[e.name];const c=['person','group','organisation'].includes(e.type)?'#f47735':'#171513';h+=`<circle cx="${x}" cy="${y}" r="9" fill="${c}"><title>${esc(e.summary)}</title></circle><text x="${x}" y="${y-15}" font-size="12" font-weight="700" text-anchor="middle" fill="#171513">${esc(e.name)}</text>`;});
+ svg.innerHTML=h;document.getElementById('topic').textContent=g.topic||'';}
+const L=(id,a)=>document.getElementById(id).innerHTML=(a||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li class="muted">–</li>';
+async function tick(){const d=await (await fetch('/api/s/{{ sid }}')).json();last=d;steps(d.stage);
+ const labels={queued:'Queued…',graph:'Mapping the people and forces in your seed…',agents:'Building the crowd…',simulation:`Agents are debating, round ${d.round} of ${d.rounds}…`,report:'The report agent is writing your prediction…',done:'Done. Explore the prediction, the feed and the agents.',error:'Something went wrong: '+(d.error||'')};
+ document.getElementById('status').textContent=labels[d.stage]||d.stage;
+ if(d.graph&&!drawn){drawGraph(d.graph);drawn=true;}
+ const A=d.agents||[],F=d.feed||[],T=d.timeline||[];
+ document.getElementById('rnd').textContent=(d.round||0)+' / '+(d.rounds||'–');document.getElementById('na').textContent=A.length;document.getElementById('np').textContent=F.length;
+ if(T.length){const t=T[T.length-1];document.getElementById('yn').textContent=t.yes+'% / '+t.no+'%';
+  document.getElementById('tl').innerHTML=T.map(t=>`<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><small style="width:62px">Round ${t.round}</small><div class="bar" style="flex:1"><i style="width:${t.yes}%;background:#f47735"></i><i style="width:${100-t.yes-t.no}%;background:#e3dcd3"></i><i style="width:${t.no}%;background:#171513"></i></div><small style="width:120px;white-space:nowrap">${t.yes}% yes · ${t.no}% no</small></div>`).join('');}
+ document.getElementById('feed').innerHTML=F.slice().reverse().slice(0,150).map(p=>`<div class="post ${p.kind==='reply'?'reply':''}"><b>${esc(p.author)}</b> <span class="pill">${p.stance>0.15?'yes':p.stance<-0.15?'no':'unsure'} ${p.stance>=0?'+':''}${p.stance}</span><p style="margin:6px 0">${esc(p.text)}</p><div class="meta">#${p.id} · round ${p.round}${p.reply_to?' · replying to #'+p.reply_to:''} · ♥ ${p.likes}</div></div>`).join('')||'<p class="muted">No posts yet.</p>';
+ if(d.done&&d.report){const r=d.report;document.getElementById('reportCard').hidden=false;document.getElementById('chatCard').hidden=false;
+  document.getElementById('prob').textContent=(r.probability??'–')+'%';document.getElementById('conf').textContent=r.confidence||'';
+  document.getElementById('pred').textContent=r.prediction||'';document.getElementById('summary').textContent=r.summary||'';
+  L('drivers',r.drivers);L('risks',r.risks);L('segs',r.segments);L('recs',r.recommendations);
+  document.getElementById('scen').innerHTML=(r.scenarios||[]).length?'<h3>Scenarios</h3><div class="grid">'+r.scenarios.map(s=>`<div class="stat"><small>${esc(s.name)}</small><b>${esc(s.likelihood)}%</b><p class="muted" style="font-size:13px">${esc(s.what_happens)}</p></div>`).join('')+'</div>':'';
+  if(!agentsLoaded){document.getElementById('target').innerHTML+=A.map(a=>`<option value="${a.id}">${esc(a.name)} · ${esc(a.role)}</option>`).join('');agentsLoaded=true;}
+ }else if(d.stage!=='error')setTimeout(tick,1800);}
+async function send(){const i=document.getElementById('ask'),m=i.value.trim();if(!m)return;i.value='';const log=document.getElementById('chatlog');
+ log.innerHTML+=`<div class="msg me">${esc(m)}</div>`;const t=document.getElementById('target');
+ const r=await (await fetch('/api/s/{{ sid }}/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:t.value,message:m})})).json();
+ log.innerHTML+=`<div class="msg bot"><small class="muted">${esc(t.options[t.selectedIndex].text)}</small><br>${esc(r.reply||r.error)}</div>`;log.scrollTop=1e9;}
+tick();
+</script>{% endif %}{% endblock %}

@@ -1,16 +1,72 @@
 """ALLORA Testers web app: submit a website, APK, product or idea and get feedback from virtual people."""
 import os, threading, uuid, tempfile
 from flask import Flask, render_template, request, jsonify, redirect, url_for
-from . import review, targets, llm
+from . import review, targets, llm, swarm
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("ALLORA_MAX_UPLOAD_MB", "200")) * 1024 * 1024
 MAX_TESTERS = int(os.getenv("ALLORA_MAX_TESTERS", "1000"))  # raise freely; the limit is your AI budget
 JOBS = {}
 
+SIMS = {}
+
 @app.get("/")
 def home():
-    return render_template("index.html", demo=not llm.configured(), max_testers=MAX_TESTERS)
+    return render_template("index.html", demo=not llm.configured(), max_testers=MAX_TESTERS, tab="test")
+
+@app.get("/predict")
+def predict_home():
+    return render_template("index.html", demo=not llm.configured(), max_testers=MAX_TESTERS, tab="predict",
+                           max_agents=swarm.MAX_AGENTS, max_rounds=swarm.MAX_ROUNDS)
+
+@app.post("/predict")
+def predict_start():
+    question = request.form.get("question", "").strip()
+    seed = request.form.get("seed", "").strip()
+    url = request.form.get("url", "").strip()
+    f = request.files.get("file")
+    try:
+        if url:
+            seed = (seed + "\n\n" + targets.from_url(url)).strip()
+        if f and f.filename:
+            seed = (seed + "\n\n" + f.read(2_000_000).decode("utf-8", "ignore")).strip()
+        if not seed or not question:
+            raise ValueError("Add some seed material (text, a link or a .txt/.md file) and the question you want predicted.")
+    except Exception as e:
+        return render_template("index.html", demo=not llm.configured(), max_testers=MAX_TESTERS, tab="predict",
+                               max_agents=swarm.MAX_AGENTS, max_rounds=swarm.MAX_ROUNDS, error=str(e))
+    sid = uuid.uuid4().hex[:10]
+    job = SIMS[sid] = {"question": question, "stage": "queued", "done": False}
+    n = int(request.form.get("agents", 20) or 20); rounds = int(request.form.get("rounds", 5) or 5)
+    def work():
+        try:
+            swarm.simulate(job, seed, question, n, rounds, seed_id=sid)
+        except Exception as e:
+            job.update(error=str(e)[:300], done=True, stage="error")
+    threading.Thread(target=work, daemon=True).start()
+    return redirect(url_for("sim", sid=sid))
+
+@app.get("/s/<sid>")
+def sim(sid):
+    return render_template("sim.html", sid=sid, job=SIMS.get(sid), tab="predict")
+
+@app.get("/api/s/<sid>")
+def sim_api(sid):
+    j = SIMS.get(sid)
+    if not j:
+        return jsonify(error="not found"), 404
+    return jsonify({k: v for k, v in j.items()})
+
+@app.post("/api/s/<sid>/chat")
+def sim_chat(sid):
+    j = SIMS.get(sid)
+    if not j or not j.get("done"):
+        return jsonify(error="simulation not ready"), 400
+    d = request.get_json(force=True)
+    try:
+        return jsonify(reply=swarm.chat_with(j, d.get("target", "report"), str(d.get("message", ""))[:1000]))
+    except Exception as e:
+        return jsonify(error=str(e)[:200]), 500
 
 @app.post("/test")
 def start():
@@ -27,7 +83,7 @@ def start():
         else:
             material = targets.from_text(kind, desc)
     except Exception as e:
-        return render_template("index.html", demo=not llm.configured(), max_testers=MAX_TESTERS, error=str(e))
+        return render_template("index.html", demo=not llm.configured(), max_testers=MAX_TESTERS, tab="test", error=str(e))
     jid = uuid.uuid4().hex[:10]
     JOBS[jid] = {"kind": kind, "n": n, "results": [], "summary": None, "done": False}
     def work():
@@ -38,7 +94,7 @@ def start():
 
 @app.get("/r/<jid>")
 def result(jid):
-    return render_template("result.html", jid=jid, job=JOBS.get(jid))
+    return render_template("result.html", jid=jid, job=JOBS.get(jid), tab="test")
 
 @app.get("/api/r/<jid>")
 def api(jid):

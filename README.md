@@ -2,11 +2,12 @@
 
 **Test anything with virtual people.** Websites, Android apps (APK), products, or raw ideas. Each virtual tester has a different age, country, job, budget, device, tech skill, personality, language, accessibility needs, and taste, and gives honest, AI-written feedback.
 
-Two engines in one:
+Three engines in one:
 
 | Engine | What it does | Scale |
 |---|---|---|
 | **Persona feedback** (`allora_testers`) | AI testers review your website, APK, product or idea: score, would use, would pay, likes, dislikes, confusion, suggestion, quote. Results grouped by tech skill, budget and country. | No hard limit. Persona #N is generated on demand; cost = one AI call per tester. |
+| **ALLORA Predict** (`allora_testers/swarm.py`) | Swarm-intelligence prediction: seed material → knowledge graph → a crowd of agents → multi-round simulated social feed → prediction report → chat with any agent or the report agent. Web: `/predict`. | Up to 60 agents × 12 rounds per run in the web app. |
 | **Persona load testing** (Locust core) | Thousands of simulated users hit your site, each with a persona-based think time, device user agent and language. | Unlimited in principle: add Locust worker machines to scale out. |
 
 ## Quick start
@@ -29,8 +30,12 @@ allora-testers personas -n 5
 allora-testers review --url https://alloraagent.in --testers 50 --out report.json
 allora-testers review --apk app-release.apk --desc "AI agent for small shops" --testers 100
 allora-testers review --idea "Rent a personal AI agent for ₹99/month" --testers 200
+allora-testers predict "Will Tier-2 students pay ₹99/month for an AI agent?" --seed-file launch-plan.md --agents 30 --rounds 6 --out sim.json
 allora-testers load https://your-site.com --users 1000 --spawn-rate 100 --duration 2m --paths /,/pricing
 ```
+
+## ALLORA Predict
+Inspired by the workflow of [MiroFish](https://github.com/666ghj/MiroFish) (graph building → environment setup → simulation → report → deep interaction). ALLORA Predict is an independent, lightweight re-implementation: no code is copied from MiroFish (which is AGPL-3.0), and it needs no Zep Cloud or OASIS, just the same OpenAI-compatible model the rest of ALLORA Testers uses.
 
 ## Scaling past one machine
 - **Feedback:** raise `ALLORA_MAX_TESTERS` (default 1000) and the thread pool; the limit is your AI rate limit and budget.

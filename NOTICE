@@ -5,3 +5,7 @@ This product is a fork of Locust (https://github.com/locustio/locust),
 licensed under the MIT License. The original copyright notice and license
 are kept in LICENSE and must stay with every copy of this software.
 New code in allora_testers/ is part of ALLORA Testers.
+
+ALLORA Predict (allora_testers/swarm.py) follows the prediction workflow described by
+MiroFish (https://github.com/666ghj/MiroFish). It is an independent implementation and
+contains no MiroFish source code.

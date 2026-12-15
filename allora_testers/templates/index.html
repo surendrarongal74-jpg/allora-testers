@@ -1,7 +1,36 @@
 {% extends "base.html" %}{% block body %}
-<h1>Test anything with virtual people.</h1>
-<p class="sub">Websites, Android apps, products or raw ideas. Hundreds of AI testers, each with a different age, country, job, budget, device and taste, tell you what they really think.</p>
-{% if demo %}<p class="warn">Demo mode: no AI model connected, so feedback is random sample data. Set ALLORA_AI_BASE_URL, ALLORA_AI_KEY and ALLORA_AI_MODEL.</p>{% endif %}
+{% if tab == 'predict' %}
+<span class="eyebrow"><i></i> ALLORA PREDICT · SWARM INTELLIGENCE</span>
+<h1>Predict what happens <em>before it happens.</em></h1>
+<p class="sub">Give ALLORA a piece of news, a launch plan, a policy draft or a story. It maps the people and forces involved, builds a crowd of virtual agents, lets them argue it out on a simulated social feed, then writes you a prediction report. Chat with any agent afterwards.</p>
+{% if demo %}<p class="warn">Demo mode: no AI model connected, so the simulated world uses sample data.</p>{% endif %}
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+<form class="card" method="post" action="/predict" enctype="multipart/form-data">
+  <label>What do you want predicted?</label>
+  <input name="question" required placeholder="Will students in Tier-2 cities pay ₹99/month for a personal AI agent?">
+  <label>Seed material</label>
+  <textarea name="seed" placeholder="Paste the news, report, launch plan or story the world should start from."></textarea>
+  <div class="row">
+    <div><label>…or a link</label><input name="url" type="url" placeholder="https://news-article-or-page.com"></div>
+    <div><label>…or a .txt / .md file</label><input name="file" type="file" accept=".txt,.md,.csv,.json"></div>
+  </div>
+  <div class="row">
+    <div><label>Agents (up to {{ max_agents }})</label><input name="agents" type="number" min="4" max="{{ max_agents }}" value="20"></div>
+    <div><label>Rounds (up to {{ max_rounds }})</label><input name="rounds" type="number" min="1" max="{{ max_rounds }}" value="5"></div>
+  </div>
+  <button class="full">Run the simulation ↗</button>
+</form>
+<div class="grid">
+ <div class="stat"><small>01 · Graph</small><b style="font-size:17px">Map who and what matters</b></div>
+ <div class="stat"><small>02 · Agents</small><b style="font-size:17px">A crowd with real stances</b></div>
+ <div class="stat"><small>03 · Simulate</small><b style="font-size:17px">They post, reply and shift</b></div>
+ <div class="stat"><small>04 · Report</small><b style="font-size:17px">Prediction you can question</b></div>
+</div>
+{% else %}
+<span class="eyebrow"><i></i> ALLORA TESTERS</span>
+<h1>Test anything <em>with virtual people.</em></h1>
+<p class="sub">Websites, Android apps, products or raw ideas. Hundreds of virtual testers, each with a different age, country, job, budget, device and taste, tell you what they really think.</p>
+{% if demo %}<p class="warn">Demo mode: no AI model connected, so feedback is random sample data.</p>{% endif %}
 {% if error %}<p class="err">{{ error }}</p>{% endif %}
 <form class="card" method="post" action="/test" enctype="multipart/form-data">
   <label>What do you want tested?</label>
@@ -15,11 +44,15 @@
   <textarea name="text" placeholder="Describe your product or idea, who it's for, and the price."></textarea>
   <label>Number of virtual testers (up to {{ max_testers }})</label>
   <input name="testers" type="number" min="1" max="{{ max_testers }}" value="25">
-  <button>Start testing</button>
+  <button class="full">Start testing ↗</button>
 </form>
+<div class="card"><span class="eyebrow"><i></i> NEW</span><h2 style="margin-top:12px">Want to know what happens <em>next?</em></h2>
+<p class="muted">Predict runs a whole simulated crowd on a social feed and writes a forecast you can interrogate.</p><a class="btn" href="/predict">Try ALLORA Predict ↗</a></div>
 <script>
 function sw(){const k=document.querySelector('input[name=kind]:checked').value;
 document.getElementById('f-website').hidden=k!=='website';document.getElementById('f-apk').hidden=k!=='apk';
 document.getElementById('t-label').textContent=(k==='product'||k==='idea')?'Describe your '+k:'Anything testers should know (optional)';}
 </script>
+{% endif %}
+<div class="ticker">THINK CLEARER <span>✳</span> TEST WITH PEOPLE <span>✳</span> PREDICT WHAT'S NEXT <span>✳</span> MOVE WORK FORWARD</div>
 {% endblock %}

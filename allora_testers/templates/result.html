@@ -1,13 +1,13 @@
 {% extends "base.html" %}{% block body %}
 {% if not job %}<p class="err">Test not found.</p>{% else %}
-<h1>Your test results</h1><p class="sub" id="status">Testing with {{ job.n }} virtual people…</p>
+<span class="eyebrow"><i></i> ALLORA TESTERS · RESULTS</span><h1>Your test <em>results.</em></h1><p class="sub" id="status">Testing with {{ job.n }} virtual people…</p>
 <div class="card"><div class="grid">
  <div class="stat"><small>Average score</small><b id="avg">–</b></div>
  <div class="stat"><small>Would use it</small><b id="use">–</b></div>
  <div class="stat"><small>Would pay</small><b id="pay">–</b></div>
  <div class="stat"><small>Testers done</small><b id="cnt">0</b></div></div>
  <div id="themes"></div></div>
-<p id="dl" hidden><button type="button" onclick="dl()">Download full report (JSON)</button> <small>Save it: results are kept only until the server restarts.</small></p>
+<p id="dl" hidden><button type="button" onclick="dl()">Download full report (JSON)</button><br><small class="muted">Save it: results are kept only until the server restarts.</small></p>
 <div class="card" id="list"></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
