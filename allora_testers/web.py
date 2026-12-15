@@ -9,6 +9,7 @@ MAX_TESTERS = int(os.getenv("ALLORA_MAX_TESTERS", "1000"))  # raise freely; the 
 JOBS = {}
 
 SIMS = {}
+IMAGES = {}  # id -> (mimetype, bytes); kept in memory like the rest of a run
 
 @app.get("/")
 def home():
@@ -102,6 +103,43 @@ def api(jid):
     if not j:
         return jsonify(error="not found"), 404
     return jsonify(done=j["done"], n=j["n"], count=len(j["results"]), summary=j["summary"], results=j["results"][-200:])
+
+@app.post("/api/s/<sid>/reply")
+def sim_reply(sid):
+    j = SIMS.get(sid)
+    if not j or not j.get("feed"):
+        return jsonify(error="simulation not ready"), 400
+    text = request.form.get("text", "").strip()
+    link = request.form.get("link", "").strip()
+    f = request.files.get("file")
+    shared, image = [], None
+    try:
+        if link:
+            try:
+                shared.append(targets.from_url(link, limit=2500))
+            except Exception as e:
+                shared.append(f"Link {link} (could not be opened: {str(e)[:80]})")
+        if f and f.filename:
+            data = f.read(5_000_000)
+            if (f.mimetype or "").startswith("image/"):
+                iid = uuid.uuid4().hex[:12]; IMAGES[iid] = (f.mimetype, data); image = f"/img/{iid}"
+                shared.append(f"An image/screenshot named '{f.filename}' (shown to everyone in the feed).")
+            else:
+                shared.append(f"File '{f.filename}':\n" + data.decode("utf-8", "ignore")[:2500])
+        if not text and not shared:
+            return jsonify(error="Write something or attach a link or file."), 400
+        new = swarm.user_reply(j, int(request.form.get("post_id", 0)), text or "(shared an attachment)",
+                               "\n\n".join(shared), image, request.form.get("others", "1") == "1")
+        return jsonify(posts=new)
+    except Exception as e:
+        return jsonify(error=str(e)[:200]), 500
+
+@app.get("/img/<iid>")
+def img(iid):
+    if iid not in IMAGES:
+        return "not found", 404
+    mt, data = IMAGES[iid]
+    return app.response_class(data, mimetype=mt)
 
 def serve(host="0.0.0.0", port=8089):
     app.run(host=host, port=port, threaded=True)

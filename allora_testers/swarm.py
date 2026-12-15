@@ -10,13 +10,21 @@ The workflow follows the idea popularised by MiroFish (https://github.com/666ghj
 This is an independent, lightweight implementation written for ALLORA Testers. It shares no code
 with MiroFish, needs no Zep or OASIS, and runs on any OpenAI-compatible model (or demo mode).
 """
-import json, random, hashlib, statistics, re
+import json, random, hashlib, statistics, re, threading
 from concurrent.futures import ThreadPoolExecutor
 from . import llm
 from .personas import make_persona
 
 MAX_AGENTS = 60
 MAX_ROUNDS = 12
+_FEED_LOCK = threading.Lock()
+
+
+def _add(feed, post):
+    with _FEED_LOCK:
+        post["id"] = len(feed) + 1
+        feed.append(post)
+    return post
 
 
 def _ask_json(system, user, retries=2, temperature=0.8):
@@ -130,7 +138,7 @@ def simulate(job, seed, question, n_agents=20, rounds=5, seed_id="allora", worke
             a["emotion"] = o.get("emotion", "")
             act = o.get("action", "ignore")
             if act in ("post", "reply") and o.get("text"):
-                feed.append({"id": len(feed) + 1, "round": rnd, "author": a["name"], "agent": a["id"], "kind": act,
+                _add(feed, {"id": 0, "round": rnd, "author": a["name"], "agent": a["id"], "kind": act,
                              "reply_to": o.get("reply_to") if act == "reply" else None, "text": str(o["text"])[:400],
                              "stance": a["stance"], "likes": 0})
             elif act == "like" and feed:
@@ -205,3 +213,71 @@ def chat_with(job, target, message):
     if not llm.configured():
         return "[DEMO] Connect an AI model to chat with the simulated world."
     return llm.chat(system, message, temperature=0.8)
+
+
+# ---------- 6. Join the feed: the user replies to any post ----------
+REPLY_SYS = ("You are one person in a simulated social network. The product owner / founder just replied to you directly, "
+             "possibly sharing a demo link, a file or an image. Stay fully in character: react honestly to what they said and shared, "
+             "answer their questions, push back if you are not convinced, and ask a follow-up if you have one. Reply ONLY with JSON: "
+             "{\"text\":\"your reply, max 400 chars\",\"stance\":number -1 to 1,\"emotion\":\"one word\"}. English.")
+
+
+def _thread(feed, post_id, k=10):
+    """The chain of posts leading to post_id, oldest first."""
+    by_id = {p["id"]: p for p in feed}
+    chain, cur = [], by_id.get(post_id)
+    while cur and len(chain) < k:
+        chain.append(cur); cur = by_id.get(cur.get("reply_to"))
+    return list(reversed(chain))
+
+
+def _agent_answer(job, agent, user_post):
+    th = _thread(job["feed"], user_post["id"])
+    if not llm.configured():
+        return {"text": f"[DEMO] Thanks for replying! As a {agent['role']} I'd want to see more before deciding.",
+                "stance": agent["stance"], "emotion": "curious"}
+    user = (f"You are: {agent['name']}, {agent['role']}. {agent['bio']}\nYour current stance: {agent['stance']:+.2f} "
+            f"on: {job.get('question','')}\n\nConversation so far:\n{_feed_text(th, 10)}\n\n"
+            f"Shared with you: {user_post.get('shared') or 'nothing extra'}\n\nWrite your reply.")
+    return _ask_json(REPLY_SYS, user, retries=1, temperature=0.9)
+
+
+def user_reply(job, post_id, text, shared="", image=None, invite_others=True, user_name="You"):
+    """Add the user's reply to a post; the author answers, and a couple of others may join in. Returns the new posts."""
+    feed, agents = job["feed"], job["agents"]
+    target = next((p for p in feed if p["id"] == post_id), None)
+    if target is None:
+        raise ValueError("That post no longer exists.")
+    new = []
+    up = {"id": len(feed) + 1, "round": job.get("round", 0), "author": user_name, "agent": None, "kind": "reply",
+          "reply_to": post_id, "text": text[:1000], "stance": 1.0, "likes": 0, "user": True,
+          "shared": shared[:3000] if shared else "", "image": image}
+    _add(feed, up); new.append(up)
+    # the person you replied to answers (if you replied to your own post, the most recent agent in the thread answers)
+    responder = None
+    if target.get("agent") is not None:
+        responder = agents[target["agent"]]
+    else:
+        for p in reversed(_thread(feed, post_id)):
+            if p.get("agent") is not None:
+                responder = agents[p["agent"]]; break
+    responders = [responder] if responder else []
+    if invite_others:
+        r = _rng(job.get("question", ""), len(feed))
+        pool = [a for a in agents if a not in responders]
+        pool.sort(key=lambda a: -(a["influence"] + r.random() * 0.6))
+        responders += pool[: (1 if responders else 2)]
+    last = up
+    for a in responders:
+        o = _safe(_agent_answer, job, a, last)
+        if not o or not o.get("text"):
+            continue
+        try:
+            a["stance"] = round(max(-1.0, min(1.0, float(o.get("stance", a["stance"])))), 2)
+        except Exception:
+            pass
+        a["emotion"] = o.get("emotion", "")
+        p = {"id": len(feed) + 1, "round": job.get("round", 0), "author": a["name"], "agent": a["id"], "kind": "reply",
+             "reply_to": last["id"], "text": str(o["text"])[:600], "stance": a["stance"], "likes": 0}
+        _add(feed, p); new.append(p); last = p
+    return new

@@ -11,6 +11,28 @@
 .chatrow{display:flex;gap:8px}.chatrow select{max-width:200px}.chatrow button{margin:0;padding:12px 18px}
 .big{font-size:clamp(44px,8vw,80px);font-weight:850;letter-spacing:-.06em;line-height:1;color:var(--orange)}
 ul.clean{padding-left:18px;line-height:1.7}
+.post{cursor:pointer;border-radius:14px;transition:background .15s}.post:hover{background:#f4773508}
+.post.mine{border-left:3px solid var(--orange);padding-left:12px;background:#f477350d}
+.post img.att,.sheet img.att{max-width:100%;max-height:260px;border-radius:12px;border:1px solid var(--line);margin:6px 0;display:block}
+.rbtn{border:1px solid var(--line);background:#fff;color:var(--ink);font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;margin:0 0 0 8px;box-shadow:none}
+.rbtn:hover{background:var(--orange);color:#fff;transform:none}
+.quote{font-size:12px;color:var(--muted);border-left:2px solid var(--line);padding-left:8px;margin:4px 0}
+.hint{font-size:13px;color:var(--muted);margin:4px 0 8px}
+.shade{position:fixed;inset:0;background:#17151366;z-index:40;display:none}.shade.on{display:block}
+.sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,105%);width:min(720px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--paper);border-radius:26px 26px 0 0;z-index:50;box-shadow:0 -20px 60px #25170f33;transition:transform .28s ease,visibility .28s;visibility:hidden}
+.sheet.on{transform:translate(-50%,0);visibility:visible}
+.sheet .top{padding:16px 20px 8px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+.sheet .top b{font-size:16px}.sheet .x{margin:0;padding:8px 14px;background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.sheet .thread{overflow:auto;padding:10px 20px;flex:1}
+.bub{max-width:88%;padding:10px 14px;border-radius:18px;margin:8px 0;line-height:1.5;font-size:14px;background:#fff;border:1px solid var(--line)}
+.bub.me{margin-left:auto;background:var(--ink);color:#fff;border-color:var(--ink)}.bub small{display:block;font-size:11px;opacity:.7;margin-bottom:2px;font-weight:700}
+.bub.me a{color:#ffd2b8}
+.compose{padding:12px 20px 18px;border-top:1px solid var(--line);background:#fff}
+.compose textarea{min-height:64px;margin:0}.compose .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.compose .tools input[type=url]{flex:1;min-width:180px;padding:10px 12px}.compose .tools label{margin:0;text-transform:none;letter-spacing:0;font-size:13px;display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.compose .tools label input{width:auto}.attach{border:1px dashed var(--line);border-radius:999px;padding:9px 14px;background:var(--paper)}
+.compose .send{margin:0;padding:12px 22px}.typing{font-size:13px;color:var(--orange-deep);font-weight:700;padding:4px 0}
+
 </style>{% endblock %}{% block body %}
 {% if not job %}<p class="err">Simulation not found. Results are kept only until the server restarts.</p>{% else %}
 <span class="eyebrow"><i></i> ALLORA PREDICT · SIMULATION</span>
@@ -45,7 +67,22 @@ ul.clean{padding-left:18px;line-height:1.7}
 </div>
 
 <div class="card"><span class="eyebrow"><i></i> KNOWLEDGE GRAPH</span><p class="muted" id="topic"></p><svg id="graph"></svg></div>
-<div class="card"><span class="eyebrow"><i></i> LIVE FEED</span><div class="feed" id="feed"></div></div>
+<div class="card"><span class="eyebrow"><i></i> LIVE FEED</span><p class="hint">Tap any post to reply. Answer their questions, share a demo link, a screenshot or a file, and keep the conversation going.</p><div class="feed" id="feed"></div></div>
+<div class="shade" id="shade" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="Reply">
+ <div class="top"><b id="sheetTitle">Reply</b><button type="button" class="x" onclick="closeSheet()">Close</button></div>
+ <div class="thread" id="thread"></div>
+ <div class="compose">
+  <textarea id="rtext" placeholder="Answer their question, explain your idea…"></textarea>
+  <div class="tools">
+   <input id="rlink" type="url" placeholder="Demo link (optional)">
+   <label class="attach">📎 <span id="fname">Image or file</span><input id="rfile" type="file" accept="image/*,.txt,.md,.csv,.json" hidden onchange="document.getElementById('fname').textContent=this.files[0]?this.files[0].name:'Image or file'"></label>
+   <label><input id="rothers" type="checkbox" checked> Let others join in</label>
+   <button type="button" class="send" id="rsend" onclick="sendReply()">Send ↗</button>
+  </div>
+  <div class="typing" id="typing" hidden></div>
+ </div>
+</div>
 
 <script>
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -66,7 +103,7 @@ async function tick(){const d=await (await fetch('/api/s/{{ sid }}')).json();las
  document.getElementById('rnd').textContent=(d.round||0)+' / '+(d.rounds||'–');document.getElementById('na').textContent=A.length;document.getElementById('np').textContent=F.length;
  if(T.length){const t=T[T.length-1];document.getElementById('yn').textContent=t.yes+'% / '+t.no+'%';
   document.getElementById('tl').innerHTML=T.map(t=>`<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><small style="width:62px">Round ${t.round}</small><div class="bar" style="flex:1"><i style="width:${t.yes}%;background:#f47735"></i><i style="width:${100-t.yes-t.no}%;background:#e3dcd3"></i><i style="width:${t.no}%;background:#171513"></i></div><small style="width:120px;white-space:nowrap">${t.yes}% yes · ${t.no}% no</small></div>`).join('');}
- document.getElementById('feed').innerHTML=F.slice().reverse().slice(0,150).map(p=>`<div class="post ${p.kind==='reply'?'reply':''}"><b>${esc(p.author)}</b> <span class="pill">${p.stance>0.15?'yes':p.stance<-0.15?'no':'unsure'} ${p.stance>=0?'+':''}${p.stance}</span><p style="margin:6px 0">${esc(p.text)}</p><div class="meta">#${p.id} · round ${p.round}${p.reply_to?' · replying to #'+p.reply_to:''} · ♥ ${p.likes}</div></div>`).join('')||'<p class="muted">No posts yet.</p>';
+ renderFeed(F);
  if(d.done&&d.report){const r=d.report;document.getElementById('reportCard').hidden=false;document.getElementById('chatCard').hidden=false;
   document.getElementById('prob').textContent=(r.probability??'–')+'%';document.getElementById('conf').textContent=r.confidence||'';
   document.getElementById('pred').textContent=r.prediction||'';document.getElementById('summary').textContent=r.summary||'';
@@ -78,5 +115,39 @@ async function send(){const i=document.getElementById('ask'),m=i.value.trim();if
  log.innerHTML+=`<div class="msg me">${esc(m)}</div>`;const t=document.getElementById('target');
  const r=await (await fetch('/api/s/{{ sid }}/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:t.value,message:m})})).json();
  log.innerHTML+=`<div class="msg bot"><small class="muted">${esc(t.options[t.selectedIndex].text)}</small><br>${esc(r.reply||r.error)}</div>`;log.scrollTop=1e9;}
+
+let FEED=[],cur=null;
+document.body.appendChild(document.getElementById('shade'));document.body.appendChild(document.getElementById('sheet'));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();});
+function byId(id){return FEED.find(p=>p.id===id);}
+function stancePill(p){return p.user?'<span class="pill">you</span>':`<span class="pill">${p.stance>0.15?'yes':p.stance<-0.15?'no':'unsure'} ${p.stance>=0?'+':''}${p.stance}</span>`;}
+function renderFeed(F){FEED=F;const el=document.getElementById('feed');
+ el.innerHTML=F.slice().reverse().slice(0,200).map(p=>{const q=p.reply_to?byId(p.reply_to):null;
+  return `<div class="post ${p.kind==='reply'?'reply':''} ${p.user?'mine':''}" onclick="openSheet(${p.id})"><b>${esc(p.author)}</b> ${stancePill(p)}${p.user?'':`<button type="button" class="rbtn" onclick="event.stopPropagation();openSheet(${p.id})">Reply</button>`}
+  ${q?`<div class="quote">↳ ${esc(q.author)}: ${esc(q.text.slice(0,90))}${q.text.length>90?'…':''}</div>`:''}
+  <p style="margin:6px 0">${esc(p.text)}</p>${p.image?`<img class="att" src="${p.image}" alt="shared image">`:''}
+  <div class="meta">#${p.id} · round ${p.round}${p.reply_to?' · replying to #'+p.reply_to:''} · ♥ ${p.likes}</div></div>`}).join('')||'<p class="muted">No posts yet.</p>';
+ if(cur)renderThread();}
+function chain(id){const out=[];let p=byId(id),g=0;while(p&&g++<30){out.unshift(p);p=p.reply_to?byId(p.reply_to):null;}
+ // include replies that came after the current post in the same conversation
+ let last=out[out.length-1],nx,started=out.some(x=>x.user);while(last&&(nx=FEED.find(x=>x.reply_to===last.id&&!out.includes(x)&&(x.user||started)))&&g++<60){if(nx.user)started=true;out.push(nx);last=nx;}return out;}
+function renderThread(){const t=document.getElementById('thread');const c=chain(cur);
+ t.innerHTML=c.map(p=>`<div class="bub ${p.user?'me':''}"><small>${esc(p.author)}${p.user?'':' · '+(p.stance>0.15?'leaning yes':p.stance<-0.15?'leaning no':'unsure')}</small>${esc(p.text)}${p.image?`<img class="att" src="${p.image}" alt="shared image">`:''}</div>`).join('');
+ t.scrollTop=1e9;const p=byId(cur);document.getElementById('sheetTitle').textContent=p&&!p.user?'Reply to '+p.author:'Conversation';}
+function openSheet(id){cur=id;renderThread();document.getElementById('sheet').classList.add('on');document.getElementById('shade').classList.add('on');setTimeout(()=>document.getElementById('rtext').focus(),250);}
+function closeSheet(){document.getElementById('sheet').classList.remove('on');document.getElementById('shade').classList.remove('on');cur=null;}
+async function sendReply(){const text=document.getElementById('rtext').value.trim(),link=document.getElementById('rlink').value.trim(),file=document.getElementById('rfile').files[0];
+ if(!text&&!link&&!file)return;const c=chain(cur);const target=c[c.length-1];
+ const fd=new FormData();fd.append('post_id',target.id);fd.append('text',text);fd.append('link',link);if(file)fd.append('file',file);fd.append('others',document.getElementById('rothers').checked?'1':'0');
+ const btn=document.getElementById('rsend'),ty=document.getElementById('typing');btn.disabled=true;
+ FEED.push({id:-1,author:'You',user:true,text:text||'(shared an attachment)',reply_to:target.id,stance:1,round:0,likes:0});cur=-1;renderThread();
+ const who=target.user?'The crowd':target.author;ty.hidden=false;ty.textContent=who+' is typing…';
+ try{const r=await (await fetch('/api/s/{{ sid }}/reply',{method:'POST',body:fd})).json();
+  FEED=FEED.filter(p=>p.id!==-1);if(r.error){ty.textContent=r.error;btn.disabled=false;cur=target.id;renderThread();return;}
+  const d=await (await fetch('/api/s/{{ sid }}')).json();last=d;cur=r.posts[r.posts.length-1].id;renderFeed(d.feed||[]);
+  document.getElementById('np').textContent=(d.feed||[]).length;ty.hidden=true;
+  document.getElementById('rtext').value='';document.getElementById('rlink').value='';document.getElementById('rfile').value='';document.getElementById('fname').textContent='Image or file';
+ }catch(e){ty.textContent='Could not send. Check your connection and tap Send again.';FEED=FEED.filter(p=>p.id!==-1);cur=target.id;renderThread();}
+ btn.disabled=false;}
 tick();
 </script>{% endif %}{% endblock %}
