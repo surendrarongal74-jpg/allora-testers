@@ -7,9 +7,12 @@
  <div class="stat"><small>Would pay</small><b id="pay">–</b></div>
  <div class="stat"><small>Testers done</small><b id="cnt">0</b></div></div>
  <div id="themes"></div></div>
+<p id="dl" hidden><button type="button" onclick="dl()">Download full report (JSON)</button> <small>Save it: results are kept only until the server restarts.</small></p>
 <div class="card" id="list"></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let last=null;
+function dl(){const b=new Blob([JSON.stringify(last,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='allora-testers-{{ jid }}.json';a.click();}
 async function tick(){const d=await (await fetch('/api/r/{{ jid }}')).json();
  document.getElementById('cnt').textContent=d.count+' / '+d.n;
  const ok=d.results.filter(r=>!r.error);
@@ -21,7 +24,7 @@ async function tick(){const d=await (await fetch('/api/r/{{ jid }}')).json();
   <small>${esc(p.device)} · ${esc(p.tech_savviness)} tech · ${esc(p.budget)} · likes ${esc(p.tastes.join(', '))}</small>
   <p>“${esc(r.quote||r.error)}”</p>${r.full_review?`<p>${esc(r.full_review)}</p>`:''}
   <small>✅ Good: ${esc((r.good||[]).join(', '))}<br>🐞 Broken: ${esc((r.broken||[]).filter(Boolean).join(', ')||'nothing found')}<br>➕ Add: ${esc((r.add||[]).join(', '))}<br>➖ Remove: ${esc((r.remove||[]).join(', '))}</small><br><small>👍 ${esc((r.likes||[]).join(', '))} &nbsp; 👎 ${esc((r.dislikes||[]).join(', '))}${r.suggestion?' &nbsp; 💡 '+esc(r.suggestion):''}</small></div>`}).join('');
- if(d.done&&d.summary){document.getElementById('status').textContent='Done. '+d.n+' virtual people tested it.';
+ if(d.done&&d.summary){last=d;document.getElementById('dl').hidden=false;document.getElementById('status').textContent='Done. '+d.n+' virtual people tested it.';
   const t=d.summary;const L=a=>esc((a||[]).filter(x=>x[0]).map(x=>x[0]+' ('+x[1]+')').join(', ')||'–');
   document.getElementById('themes').innerHTML=`<h3>Full review summary</h3><p><b>✅ What's good:</b> ${L(t.top_good)}</p><p><b>🐞 What's broken:</b> ${L(t.top_broken)}</p><p><b>➕ Add:</b> ${L(t.top_add)}</p><p><b>➖ Remove:</b> ${L(t.top_remove)}</p><p><b>Top likes:</b> ${esc((t.top_likes||[]).map(x=>x[0]).join(', '))}</p><p><b>Top complaints:</b> ${esc((t.top_dislikes||[]).map(x=>x[0]).join(', '))}</p><p><b>Score by tech skill:</b> ${esc(Object.entries(t.by_tech_skill||{}).map(([k,v])=>k+': '+v).join(' · '))}</p>`;}
  else setTimeout(tick,1500);}

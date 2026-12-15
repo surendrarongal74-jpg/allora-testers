@@ -3,7 +3,10 @@ import re, zipfile, html
 import requests
 
 def from_url(url: str, limit: int = 6000) -> str:
-    r = requests.get(url, timeout=20, headers={"User-Agent": "ALLORA-Testers/0.1"})
+    r = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 ALLORA-Testers/0.1", "Accept-Language": "en-IN,en;q=0.9"})
+    if r.status_code >= 400:
+        raise ValueError(f"{url} blocked or failed our visit (HTTP {r.status_code}), so testers would only see an error page. "
+                         "Try another page of the site, or describe it with the Product option instead.")
     t = r.text
     title = re.search(r"<title[^>]*>(.*?)</title>", t, re.S | re.I)
     t = re.sub(r"<(script|style|noscript)[^>]*>.*?</\1>", " ", t, flags=re.S | re.I)

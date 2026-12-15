@@ -15,12 +15,16 @@ SYSTEM = ("You are role-playing a real person testing a product. Stay fully in c
 
 def _one(persona, material):
     prompt = f"You are: {persona.describe()}\n\nHere is what you are testing:\n{material}\n\nGive your honest reaction."
-    try:
-        data = llm.parse_json(llm.chat(SYSTEM, prompt))
-        data["score"] = max(1, min(10, int(data.get("score", 5))))
-        return {"persona": persona.to_dict(), **data}
-    except Exception as e:
-        return {"persona": persona.to_dict(), "error": str(e)[:200]}
+    err = None
+    for attempt in range(3):  # free models sometimes reply without JSON; ask again
+        try:
+            extra = "" if attempt == 0 else "\n\nIMPORTANT: reply with the JSON object only, nothing else."
+            data = llm.parse_json(llm.chat(SYSTEM, prompt + extra))
+            data["score"] = max(1, min(10, int(data.get("score", 5))))
+            return {"persona": persona.to_dict(), **data}
+        except Exception as e:
+            err = e
+    return {"persona": persona.to_dict(), "error": str(err)[:200]}
 
 def run(material: str, n: int = 20, seed: str = "allora", workers: int = 16, on_result=None):
     results = []
