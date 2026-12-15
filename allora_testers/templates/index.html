@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block body %}
+<h1>Test anything with virtual people.</h1>
+<p class="sub">Websites, Android apps, products or raw ideas. Hundreds of AI testers, each with a different age, country, job, budget, device and taste, tell you what they really think.</p>
+{% if demo %}<p class="warn">Demo mode: no AI model connected, so feedback is random sample data. Set ALLORA_AI_BASE_URL, ALLORA_AI_KEY and ALLORA_AI_MODEL.</p>{% endif %}
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+<form class="card" method="post" action="/test" enctype="multipart/form-data">
+  <label>What do you want tested?</label>
+  <div class="tabs">
+    {% for k,l in [("website","Website"),("apk","APK"),("product","Product"),("idea","Idea")] %}
+    <label><input type="radio" name="kind" value="{{k}}" {% if loop.first %}checked{% endif %} onchange="sw()"><span>{{l}}</span></label>{% endfor %}
+  </div>
+  <div id="f-website"><label>Website URL</label><input name="url" type="url" placeholder="https://yourproduct.com"></div>
+  <div id="f-apk" hidden><label>APK file (inspected statically, never installed)</label><input name="apk" type="file" accept=".apk"></div>
+  <label id="t-label">Anything testers should know (optional)</label>
+  <textarea name="text" placeholder="Describe your product or idea, who it's for, and the price."></textarea>
+  <label>Number of virtual testers (up to {{ max_testers }})</label>
+  <input name="testers" type="number" min="1" max="{{ max_testers }}" value="25">
+  <button>Start testing</button>
+</form>
+<script>
+function sw(){const k=document.querySelector('input[name=kind]:checked').value;
+document.getElementById('f-website').hidden=k!=='website';document.getElementById('f-apk').hidden=k!=='apk';
+document.getElementById('t-label').textContent=(k==='product'||k==='idea')?'Describe your '+k:'Anything testers should know (optional)';}
+</script>
+{% endblock %}
