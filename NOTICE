@@ -9,3 +9,7 @@ New code in allora_testers/ is part of ALLORA Testers.
 ALLORA Predict (allora_testers/swarm.py) follows the prediction workflow described by
 MiroFish (https://github.com/666ghj/MiroFish). It is an independent implementation and
 contains no MiroFish source code.
+
+
+ALLORA Mobile Testers (mobile/ and .github/workflows/mobile-testers.yml) is based on
+mobile-agent-testers by Pierre Raffalli, MIT License: https://github.com/pierridotite/mobile-agent-testers

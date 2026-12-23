@@ -1,7 +1,7 @@
 """ALLORA Testers web app: submit a website, APK, product or idea and get feedback from virtual people."""
 import os, threading, uuid, tempfile
 from flask import Flask, render_template, request, jsonify, redirect, url_for
-from . import review, targets, llm, swarm
+from . import review, targets, llm, swarm, mobile
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("ALLORA_MAX_UPLOAD_MB", "200")) * 1024 * 1024
@@ -140,6 +140,66 @@ def img(iid):
         return "not found", 404
     mt, data = IMAGES[iid]
     return app.response_class(data, mimetype=mt)
+
+# ---------------------------------------------------------------- Mobile testing environment
+def _mobile_page(**kw):
+    recent, err = [], kw.pop("error", None)
+    if mobile.configured():
+        try:
+            recent = mobile.runs(limit=10)
+        except Exception as e:
+            err = err or f"Could not read runs from GitHub: {str(e)[:200]}"
+    return render_template("mobile.html", tab="mobile", configured=mobile.configured(), can_decrypt=mobile.can_decrypt(),
+                           repo=mobile.repo(), android=mobile.personas("android"), ios=mobile.personas("ios"),
+                           web=mobile.personas("web"), frameworks=mobile.FRAMEWORKS, models=mobile.MODELS,
+                           briefs=mobile.BRIEFS, recent=recent, error=err, form=kw.get("form") or {})
+
+@app.get("/mobile")
+def mobile_home():
+    return _mobile_page()
+
+@app.post("/mobile")
+def mobile_start():
+    form = request.form.to_dict()
+    for k in ("android_personas", "ios_personas", "web_personas"):
+        form[k] = ",".join(request.form.getlist(k))
+    try:
+        rid = mobile.dispatch(form)
+    except Exception as e:
+        return _mobile_page(error=str(e), form=form)
+    if rid:
+        return redirect(url_for("mobile_run", rid=rid))
+    return _mobile_page(error="Run started. GitHub is still queueing it: it will appear under Recent runs in a few seconds.")
+
+@app.get("/m/<int:rid>")
+def mobile_run(rid):
+    return render_template("mobile_run.html", tab="mobile", rid=rid, repo=mobile.repo(), can_decrypt=mobile.can_decrypt())
+
+@app.get("/api/m/<int:rid>")
+def mobile_run_api(rid):
+    try:
+        return jsonify(mobile.run(rid))
+    except Exception as e:
+        return jsonify(error=str(e)[:300]), 502
+
+@app.get("/api/m/<int:rid>/reports")
+def mobile_reports_api(rid):
+    try:
+        return jsonify(mobile.reports(rid))
+    except Exception as e:
+        return jsonify(error=str(e)[:300]), 400
+
+@app.get("/m/<int:rid>/file/<path:rel>")
+def mobile_file(rid, rel):
+    from flask import send_file
+    p = mobile.screenshot(rid, rel)
+    if not p:
+        return "not found", 404
+    return send_file(p)
+
+@app.get("/api/mobile/personas")
+def mobile_personas_api():
+    return jsonify(mobile.personas())
 
 def serve(host="0.0.0.0", port=8089):
     app.run(host=host, port=port, threaded=True)

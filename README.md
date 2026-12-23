@@ -8,6 +8,7 @@ Three engines in one:
 |---|---|---|
 | **Persona feedback** (`allora_testers`) | AI testers review your website, APK, product or idea: score, would use, would pay, likes, dislikes, confusion, suggestion, quote. Results grouped by tech skill, budget and country. | No hard limit. Persona #N is generated on demand; cost = one AI call per tester. |
 | **ALLORA Predict** (`allora_testers/swarm.py`) | Swarm-intelligence prediction: seed material → knowledge graph → a crowd of agents → multi-round simulated social feed → prediction report → chat with any agent or the report agent. Web: `/predict`. | Up to 60 agents × 12 rounds per run in the web app. |
+| **Mobile Testers** (`mobile/`, `allora_testers/mobile.py`) | AI testers on real Android emulators and iOS Simulators: each persona installs your app, uses it like a new user and writes a bug report with screenshots. Runs on GitHub Actions; web: `/mobile`. See [mobile/README.md](mobile/README.md). | Up to 20 phones in parallel per run on free runners. |
 | **Persona load testing** (Locust core) | Thousands of simulated users hit your site, each with a persona-based think time, device user agent and language. | Unlimited in principle: add Locust worker machines to scale out. |
 
 ## Quick start
@@ -34,6 +35,9 @@ allora-testers predict "Will Tier-2 students pay ₹99/month for an AI agent?" -
 allora-testers load https://your-site.com --users 1000 --spawn-rate 100 --duration 2m --paths /,/pricing
 ```
 
+## ALLORA Mobile Testers
+Open `/mobile` in the web app, choose your app's GitHub repo and the testers (Android, iOS, mobile web), and start. The workflow `.github/workflows/mobile-testers.yml` builds the app, boots one phone per persona and runs an AI agent on each; the run page shows every phone's status, then the decrypted findings, reports and screenshots. Setup (secrets and env vars): [mobile/README.md](mobile/README.md). Engine: [mobile-agent-testers](https://github.com/pierridotite/mobile-agent-testers) (MIT).
+
 ## ALLORA Predict
 Inspired by the workflow of [MiroFish](https://github.com/666ghj/MiroFish) (graph building → environment setup → simulation → report → deep interaction). ALLORA Predict is an independent, lightweight re-implementation: no code is copied from MiroFish (which is AGPL-3.0), and it needs no Zep Cloud or OASIS, just the same OpenAI-compatible model the rest of ALLORA Testers uses.
 
@@ -49,6 +53,9 @@ Inspired by the workflow of [MiroFish](https://github.com/666ghj/MiroFish) (grap
 | ALLORA_AI_MODEL | openrouter/free | Model name |
 | ALLORA_MAX_TESTERS | 1000 | Max testers per run in the web app |
 | ALLORA_MAX_UPLOAD_MB | 200 | Max APK upload size |
+| ALLORA_GITHUB_TOKEN | – | Mobile Testers: token that starts and reads the GitHub Actions runs |
+| ALLORA_RESULTS_PRIVATE_KEY | – | Mobile Testers: PEM key that decrypts the reports |
+| ALLORA_GITHUB_REPO | surendrarongal74-jpg/allora-testers | Mobile Testers: repo that runs the phones |
 
 ## Safety
 - APKs are inspected statically (size, files, requested permissions). They are never installed or run.

@@ -31,3 +31,5 @@ yarn-error.log
 .python-version
 locust/webui/dist/**
 .coverage*
+# ALLORA Mobile Testers: the engine build scripts are source, not build output
+!mobile/scripts/build/

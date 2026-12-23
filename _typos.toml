@@ -5,5 +5,6 @@ extend-ignore-identifiers-re = [
 
 [files]
 extend-exclude = [
-    "CHANGELOG.md" # generated file
+    "CHANGELOG.md", # generated file
+    "mobile", # ALLORA Mobile Testers engine, many languages
 ]

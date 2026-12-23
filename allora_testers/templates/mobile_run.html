@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% block title %}Mobile run #{{ rid }}{% endblock %}
+{% block head %}<style>
+.job{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:10px 0;font-size:14px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.run{color:var(--orange-deep)}
+.shots{display:flex;gap:8px;overflow-x:auto;padding:8px 0}.shots img{height:260px;border-radius:12px;border:1px solid var(--line)}
+.issue{border-left:3px solid var(--orange);padding:6px 12px;margin:10px 0;background:var(--paper);border-radius:0 10px 10px 0}
+.sev-blocker,.sev-major{border-color:var(--bad)}.sev-cosmetic{border-color:#bbb}
+pre{white-space:pre-wrap;font:13px/1.55 ui-monospace,Menlo,monospace;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:360px;overflow:auto}
+</style>{% endblock %}
+{% block body %}
+<span class="eyebrow"><i></i> ALLORA TESTERS · MOBILE RUN</span>
+<h1>Phones at <em>work.</em></h1>
+<p class="sub" id="status">Loading run #{{ rid }}…</p>
+<div class="card"><div class="grid">
+ <div class="stat"><small>Phones</small><b id="phones">–</b></div>
+ <div class="stat"><small>Finished</small><b id="fin">–</b></div>
+ <div class="stat"><small>Blockers + major</small><b id="maj">–</b></div>
+ <div class="stat"><small>Average score</small><b id="avg">–</b></div></div>
+ <p><a class="btn light" id="gh" target="_blank">Open on GitHub ↗</a> <a class="btn light" href="/mobile">New run</a></p>
+ <div id="jobs"></div></div>
+<div id="reports"></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const RID={{ rid }}, CAN={{ 'true' if can_decrypt else 'false' }};
+let loaded=false;
+function cls(j){return j.conclusion==='success'?'ok':(j.conclusion&&j.conclusion!=='skipped')?'bad':'run'}
+async function tick(){
+ let d;try{d=await (await fetch('/api/m/'+RID)).json()}catch(e){setTimeout(tick,8000);return}
+ if(d.error){document.getElementById('status').textContent=d.error;return}
+ document.getElementById('gh').href=d.url;
+ const phones=d.jobs.filter(j=>/^(android|ios|web)( \(|$)/.test(j.name));
+ document.getElementById('phones').textContent=phones.length||'–';
+ document.getElementById('fin').textContent=phones.filter(j=>j.status==='completed').length;
+ document.getElementById('jobs').innerHTML=d.jobs.map(j=>`<div class="job"><span>${esc(j.name)}</span><span class="${cls(j)}">${esc(j.conclusion||j.status)}</span></div>`).join('');
+ const done=d.status==='completed';
+ document.getElementById('status').textContent=done?`Run #${d.number} finished (${d.conclusion}).`:`Run #${d.number} is ${d.status.replace('_',' ')}. This page updates by itself.`;
+ if(done&&!loaded){loaded=true;loadReports()} else if(!done) setTimeout(tick,10000);
+}
+async function loadReports(){
+ const box=document.getElementById('reports');
+ if(!CAN){box.innerHTML='<p class="warn">Reports are encrypted. Add ALLORA_RESULTS_PRIVATE_KEY on the server to read them here, or run <code>bash mobile/scripts/collect.sh '+RID+'</code> on your machine.</p>';return}
+ box.innerHTML='<p class="muted">Downloading and decrypting the reports…</p>';
+ const r=await (await fetch('/api/m/'+RID+'/reports')).json();
+ if(r.error){box.innerHTML='<p class="err">'+esc(r.error)+'</p>';return}
+ document.getElementById('maj').textContent=r.severity.blocker+r.severity.major;
+ document.getElementById('avg').textContent=r.avg_score==null?'–':r.avg_score+'/10';
+ box.innerHTML=r.items.map(it=>`<div class="card"><h2>${esc(it.persona)} <span class="pill">${esc(it.platform)}</span><span class="pill">${esc(it.locale)}</span><span class="pill">${esc(it.device)}</span>${it.score!=null?`<span class="score">${it.score}/10</span>`:''}</h2>
+ <p class="muted">${esc(it.profile)}</p>
+ ${(it.issues||[]).map(i=>`<div class="issue sev-${esc(i.severity)}"><b>${esc(i.title)}</b><br><small>${esc(i.severity)} · ${esc(i.screen||'')} ${(i.screens||[]).length?'· screens '+esc(i.screens.join(', ')):''}</small></div>`).join('')||'<p class="muted">No issues reported.</p>'}
+ ${it.screenshots.length?`<div class="shots">${it.screenshots.map(s=>`<a href="/m/${RID}/file/${encodeURI(s)}" target="_blank"><img loading="lazy" src="/m/${RID}/file/${encodeURI(s)}"></a>`).join('')}</div>`:''}
+ ${it.report?`<details><summary>Full report</summary><pre>${esc(it.report)}</pre></details>`:''}
+ ${it.errors&&!it.report?`<details><summary>Agent log</summary><pre>${esc(it.errors)}</pre></details>`:''}</div>`).join('')||'<p class="muted">No reports in this run.</p>';
+}
+tick();
+</script>{% endblock %}

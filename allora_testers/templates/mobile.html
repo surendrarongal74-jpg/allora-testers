@@ -1,0 +1,85 @@
+{% extends "base.html" %}{% block title %}Mobile Testers{% endblock %}
+{% block head %}<style>
+.pp{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:8px}
+.pp label{margin:0;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--ink);display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--paper);cursor:pointer}
+.pp label:has(input:checked){border-color:var(--orange);background:#fff4ec}
+.pp input{width:auto;margin-top:3px;accent-color:var(--orange)}
+.pp b{display:block;font-size:14px}.pp small{color:var(--muted);display:block;line-height:1.4}
+.sel{display:flex;gap:8px;margin:6px 0 0}.sel a{font-size:12px;color:var(--orange-deep);cursor:pointer;text-decoration:underline}
+details summary{cursor:pointer;font-weight:700;margin-top:18px}
+.runs a{display:flex;justify-content:space-between;gap:10px;text-decoration:none;border-top:1px solid var(--line);padding:12px 0}
+code{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+ol li{margin:8px 0;line-height:1.6}
+</style>{% endblock %}
+{% block body %}
+<span class="eyebrow"><i></i> ALLORA TESTERS · MOBILE</span>
+<h1>AI testers on <em>real phones.</em></h1>
+<p class="sub">Each tester gets its own Android emulator or iOS Simulator, plays a persona (language, age, text size, tablet, color blindness, flaky network), uses your app like a new user and writes a bug report with numbered screenshots. Up to 20 phones in parallel on GitHub's free runners.</p>
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+
+{% if not configured %}
+<div class="card"><h2>Connect the <em>mobile lab</em></h2>
+<p class="muted">The phones run as GitHub Actions in <code>{{ repo }}</code>. Add these once and the form below starts real runs.</p>
+<ol>
+<li>On the web service (Render → Environment), add <code>ALLORA_GITHUB_TOKEN</code>: a GitHub token with <b>repo</b> and <b>workflow</b> scope (or fine-grained: Actions read and write on this repo).</li>
+<li>Add <code>ALLORA_RESULTS_PRIVATE_KEY</code>: the private key that matches <code>mobile/results_public.pem</code>. Reports are encrypted on GitHub and decrypted only here.</li>
+<li>In the GitHub repo → Settings → Secrets → Actions, add <code>ANTHROPIC_API_KEY</code> or <code>CLAUDE_CODE_OAUTH_TOKEN</code> (or <code>LLM_API_KEY</code> with a custom base URL, <code>OPENAI_API_KEY</code> for Codex, <code>GEMINI_API_KEY</code> for Gemini).</li>
+<li>Private app repo? Add a read-only <code>SOURCE_REPO_TOKEN</code> secret too.</li>
+</ol></div>
+{% endif %}
+
+<form class="card" method="post" action="/mobile">
+  <h2>What should they <em>test?</em></h2>
+  <label>App repo on GitHub (empty = the bundled demo app)</label>
+  <input name="source_repo" value="{{ form.source_repo or '' }}" placeholder="yourname/your-app or https://github.com/yourname/your-app">
+  <div class="row">
+    <div><label>Android package / iOS bundle id</label><input name="app_id" value="{{ form.app_id or '' }}" placeholder="com.yourcompany.app"></div>
+    <div><label>Branch, tag or commit (optional)</label><input name="ref" value="{{ form.ref or '' }}" placeholder="main"></div>
+  </div>
+  <div class="row">
+    <div><label>App folder in the repo</label><input name="app_dir" value="{{ form.app_dir or '' }}" placeholder=". (repo root)"></div>
+    <div><label>Framework</label><select name="framework">{% for f in frameworks %}<option {% if form.framework==f %}selected{% endif %}>{{ f }}</option>{% endfor %}</select></div>
+  </div>
+
+  <label>Android testers ({{ android|length }})</label>
+  <div class="sel"><a onclick="pick('android_personas',1)">All</a><a onclick="pick('android_personas',0)">None</a></div>
+  <div class="pp">{% for p in android %}<label><input type="checkbox" name="android_personas" value="{{ p.id }}" {% if p.id in ['anna','malik','ravi'] %}checked{% endif %}><span><b>{{ p.id|capitalize }} · {{ p.locale }}</b><small>{{ p.device.name }}</small><small>{{ p.profile }}</small></span></label>{% endfor %}</div>
+
+  <label>iOS testers ({{ ios|length }})</label>
+  <div class="sel"><a onclick="pick('ios_personas',1)">All</a><a onclick="pick('ios_personas',0)">None</a></div>
+  <div class="pp">{% for p in ios %}<label><input type="checkbox" name="ios_personas" value="{{ p.id }}"><span><b>{{ p.id|capitalize }} · {{ p.locale }}</b><small>{{ p.device.simulator or p.device.name or '' }}</small><small>{{ p.profile }}</small></span></label>{% endfor %}</div>
+
+  <label>Mobile web testers ({{ web|length }}), a phone's browser on your site</label>
+  <div class="pp">{% for p in web %}<label><input type="checkbox" name="web_personas" value="{{ p.id }}"><span><b>{{ p.id|capitalize }} · {{ p.locale }}</b><small>{{ p.device.name }}</small><small>{{ p.profile }}</small></span></label>{% endfor %}</div>
+  <label>Site address for web testers</label>
+  <input name="web_url" type="url" value="{{ form.web_url or '' }}" placeholder="https://yoursite.com">
+
+  <div class="row">
+    <div><label>AI model</label><select name="model">{% for k,l in models %}<option value="{{ k }}" {% if form.model==k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div><label>Mission</label><select name="brief">{% for k,l in briefs %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+  </div>
+  <label>Bug to reproduce instead (optional)</label>
+  <textarea name="bug_report" placeholder="owner/repo#123, an issue URL, or the steps as text">{{ form.bug_report or '' }}</textarea>
+
+  <details><summary>Advanced build options</summary>
+    <div class="row">
+      <div><label>Custom Android build command</label><input name="android_build" placeholder="./gradlew assembleDebug"></div>
+      <div><label>APK path it produces</label><input name="apk_path" placeholder="app/build/outputs/apk/debug/app-debug.apk"></div>
+    </div>
+    <div class="row">
+      <div><label>Custom iOS build command</label><input name="ios_build"></div>
+      <div><label>Simulator .app path</label><input name="ios_app_path"></div>
+    </div>
+    <label>Extra build arguments</label><input name="build_args" placeholder="--dart-define=API_URL=https://staging.example.com">
+    <label>Custom Anthropic-compatible API base URL (key in LLM_API_KEY secret)</label><input name="llm_base_url" placeholder="https://openrouter.ai/api">
+    <label style="display:flex;gap:10px;align-items:center;text-transform:none"><input type="checkbox" name="record_video" value="1" style="width:auto"> Record each phone's screen</label>
+  </details>
+  <button class="full" {% if not configured %}disabled title="Connect the mobile lab first"{% endif %}>Start the phones ↗</button>
+  <p class="muted" style="font-size:13px">Android runs take about 10 to 20 minutes, iOS longer (5 macOS phones at a time on the free plan). Model usage is a few cents to a few dollars per run.</p>
+</form>
+
+{% if recent %}<div class="card runs"><h2>Recent <em>runs</em></h2>
+{% for r in recent %}<a href="/m/{{ r.id }}"><span><b>#{{ r.number }}</b> · {{ r.created_at.replace('T',' ').replace('Z',' UTC') }}</span><span class="pill">{{ r.conclusion or r.status }}</span></a>{% endfor %}
+</div>{% endif %}
+<script>function pick(n,v){document.querySelectorAll('input[name='+n+']').forEach(c=>c.checked=!!v)}</script>
+{% endblock %}

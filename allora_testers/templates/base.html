@@ -54,10 +54,11 @@ footer a{color:var(--muted);text-decoration:none}footer a:hover{color:var(--oran
  <a class="brand" href="https://alloraagent.in/" aria-label="ALLORA home"><img src="/static/allora-logo.png" alt="ALLORA"><span>ALLORA</span><small>TESTERS</small></a>
  <nav class="links">
   <a href="/" class="{{ 'on' if tab=='test' }}">Test</a>
+  <a href="/mobile" class="{{ 'on' if tab=='mobile' }}">Mobile</a>
   <a href="/predict" class="{{ 'on' if tab=='predict' }}">Predict</a>
   <a href="https://alloraagent.in/" class="home">ALLORA ↗</a>
  </nav></div></header>
 <main class="fade">{% block body %}{% endblock %}</main>
 <footer><span>ALLORA · Personal AI. More possibilities.</span>
-<span><a href="https://alloraagent.in/">alloraagent.in</a> · <a href="https://alloraagent.in/testers/">About Testers</a> · <a href="https://github.com/surendrarongal74-jpg/allora-testers">GitHub</a> · Load engine: <a href="https://github.com/locustio/locust">Locust</a> (MIT) · Predict workflow inspired by <a href="https://github.com/666ghj/MiroFish">MiroFish</a></span></footer>
+<span><a href="https://alloraagent.in/">alloraagent.in</a> · <a href="https://alloraagent.in/testers/">About Testers</a> · <a href="https://github.com/surendrarongal74-jpg/allora-testers">GitHub</a> · Load engine: <a href="https://github.com/locustio/locust">Locust</a> (MIT) · Mobile engine: <a href="https://github.com/pierridotite/mobile-agent-testers">mobile-agent-testers</a> (MIT) · Predict workflow inspired by <a href="https://github.com/666ghj/MiroFish">MiroFish</a></span></footer>
 </body></html>
